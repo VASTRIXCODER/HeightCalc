@@ -1,0 +1,71 @@
+<!doctype html>
+function numOrNull(id){ const v = document.getElementById(id).value; return v===''?null:Number(v); }
+function selOrNull(id){ const v = document.getElementById(id).value; return v===''?null:Number(v); }
+function selBoolOrNull(id){ const v = document.getElementById(id).value; if(v==='') return null; return v==='true'; }
+
+
+async function post(url, body){
+const res = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+if(!res.ok) throw new Error(await res.text());
+return res.json();
+}
+
+
+document.getElementById('estimate').onclick = async () => {
+try{
+const sex = sexSel.value;
+const body = { sex, male: sex==='male'?malePayload():null, female: sex==='female'?femalePayload():null };
+const out = await post(`${API}/tanner-estimate`, body);
+document.getElementById('kpiStage').innerText = out.stage_decimal.toFixed(2);
+}catch(e){ alert('Estimate failed: '+e.message); }
+};
+
+
+let lastParams = null;
+
+
+document.getElementById('fit').onclick = async () => {
+try{
+const sex = sexSel.value;
+const timing_offset_months = Number(document.getElementById('timing').value);
+const body = {
+sex,
+points: collectPoints(),
+male: sex==='male'?malePayload():null,
+female: sex==='female'?femalePayload():null,
+timing_offset_months
+};
+const out = await post(`${API}/fit`, body);
+lastParams = out.params;
+// KPIs
+document.getElementById('kpiStage').innerText = out.tanner_stage_decimal.toFixed(2);
+document.getElementById('kpiHmax').innerText = out.params.Hmax.toFixed(1) + ' cm';
+document.getElementById('kpiStart').innerText = out.puberty_start_age.toFixed(2) + ' y';
+document.getElementById('kpiEnd').innerText = out.puberty_end_age.toFixed(2) + ' y';
+document.getElementById('kpiPeak').innerText = out.peak_velocity_age.toFixed(2) + ' y';
+// Chart
+chart.data.labels = out.grid_ages.map(x=>x.toFixed(2));
+chart.data.datasets[0].data = out.grid_heights;
+chart.data.datasets[1].data = collectPoints().map(p=>({x:p.age_years,y:p.height_cm}));
+chart.update();
+}catch(e){ alert('Fit failed: '+e.message); }
+};
+
+
+document.getElementById('btnAge').onclick = async () => {
+if(!lastParams){ alert('Fit the model first.'); return; }
+const age = Number(document.getElementById('qAge').value);
+const out = await post(`${API}/predict`, { params:lastParams, age_years: age });
+document.getElementById('ansAge').innerText = isFinite(out.height_cm)? (out.height_cm.toFixed(1)+' cm') : '—';
+};
+
+
+document.getElementById('btnHt').onclick = async () => {
+if(!lastParams){ alert('Fit the model first.'); return; }
+const ht = Number(document.getElementById('qHt').value);
+const out = await post(`${API}/predict`, { params:lastParams, height_cm: ht });
+document.getElementById('ansHt').innerText = (out.age_years==null)? 'Out of model bounds' : (out.age_years.toFixed(2)+' years');
+};
+</script>
+</body>
+</html>
